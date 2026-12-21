@@ -106,13 +106,24 @@ export function amortRequirement(debt, value, { date, grossIncome = 0 } = {}) {
   return { rules: r, ltv, pctYear, dtiExtra, totalPct: total, perMonth: debt * total / 100 / 12, maxLoan: value * r.maxLtv / 100, overCap: ltv > r.maxLtv };
 }
 
-/** Konsumentverkets kostnader för ett hushåll. members: [{age, lunchOut}] */
+/** Antal luncher ute per vecka (0–5). Äldre data med lunchOut: true tolkas som 5. */
+export const lunchDays = m => Math.max(0, Math.min(5, m.lunchDays ?? (m.lunchOut ? 5 : 0)));
+export const WEEKS_PER_MONTH = 52 / 12;
+
+/**
+ * Konsumentverkets kostnader för ett hushåll. members: [{age, lunchDays, lunchPrice}]
+ * Maten räknas steglöst mellan Konsumentverkets två nivåer (allt hemma / lunch ute alla vardagar)
+ * efter antal luncher ute per vecka. Kostnaden för luncherna ute ingår inte hos Konsumentverket;
+ * den läggs till som egen post (lunch) om ett pris per lunch är angivet.
+ */
 export function kvCosts(members) {
   const rows = members.map(m => {
     const a = Math.max(0, Math.floor(m.age ?? 30));
     const r = KV.individual.find(x => a >= x[0] && a <= x[1]) || KV.individual.at(-1);
-    const food = m.lunchOut ? r[4] : r[3];
-    return { label: r[2], food, other: r[5], total: food + r[5] };
+    const d = lunchDays(m);
+    const food = Math.round(r[3] - (r[3] - r[4]) * d / 5);
+    const lunch = Math.round(d * WEEKS_PER_MONTH * (m.lunchPrice || 0));
+    return { label: r[2], food, lunch, days: d, other: r[5], total: food + r[5] + lunch };
   });
   const size = Math.max(1, Math.min(7, members.length));
   const common = Object.entries(KV.common).filter(([name]) => !(KV.excluded || []).includes(name)).map(([name, arr]) => ({ name, amount: arr[size - 1] }));

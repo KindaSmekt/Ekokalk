@@ -1,7 +1,7 @@
 // Service worker: cachar appens filer så att den fungerar offline.
 // Höj versionen när filerna ändras så att nya versionen laddas.
 // Rensar bara egna cachar: andra appar på samma domän (t.ex. github.io) delar Cache Storage.
-const CACHE = 'ekonomi-v5';
+const CACHE = 'ekonomi-v6';
 const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/db.js', 'js/util.js', 'js/calc.js', 'js/params.js', 'js/tax.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

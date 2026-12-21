@@ -1,6 +1,6 @@
 import { db, getSetting, setSetting, exportAll, importAll } from './db.js';
 import { kr, pct, n, esc, $, $$, today, thisMonth, monthName, shortMonth, addMonths, toast, download, lineChart, barChart } from './util.js';
-import { interestDeduction, loanMonth, loanSchedule, perMonth, simulate, amortRequirement, kvCosts, childBenefit, kalp, homeSale, csnEstimate } from './calc.js';
+import { lunchDays, interestDeduction, loanMonth, loanSchedule, perMonth, simulate, amortRequirement, kvCosts, childBenefit, kalp, homeSale, csnEstimate } from './calc.js';
 import { paramsFor, yearsKnown, VERIFIED, KV, PM_SCENARIOS, INFLATION_TARGET, KALKYLRANTA_DEFAULT, HOME_SALE, mortgageRulesAt, largeFamilySupplement } from './params.js';
 import { incomeTax, marginalRate } from './tax.js';
 
@@ -350,11 +350,12 @@ async function hushall() {
       <label class="span2">Namn<input name="name" required placeholder="t.ex. Alex" value="${esc(em?.name || '')}"></label>
       <label>Ålder vid årets början<input name="age" inputmode="numeric" required value="${em?.age ?? ''}"></label>
       <label>Bruttolön (kr/mån)<input name="gross" inputmode="decimal" value="${em?.gross ?? ''}" placeholder="0"></label>
-      <label class="check span-all"><input type="checkbox" name="lunchOut" ${em?.lunchOut ? 'checked' : ''}> Äter lunch utanför hemmet på vardagar (lägre matkostnad hos Konsumentverket)</label>
+      <label>Luncher ute per vecka<select name="lunchDays">${[0, 1, 2, 3, 4, 5].map(d => `<option value="${d}" ${(em ? lunchDays(em) : 0) === d ? 'selected' : ''}>${d}</option>`).join('')}</select><span class="hint">Ett snitt räcker. Sänker matkostnaden hemma.</span></label>
+      <label>Kostnad per lunch ute (kr)<input name="lunchPrice" inputmode="decimal" value="${em?.lunchPrice || ''}" placeholder="0"><span class="hint">Frivilligt. Läggs till som egen kostnad.</span></label>
       <div class="actions span-all"><button class="btn primary">${em ? 'Spara' : 'Lägg till'}</button>${em ? '<button type="button" class="btn ghost" data-act="cancelMember">Avbryt</button>' : ''}</div>
     </form>
     ${h.members.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Namn</th><th class="num">Ålder</th><th class="num">Bruttolön/mån</th>${kvOn ? '<th class="num">Levnadskostnad/mån</th>' : ''}<th></th></tr></thead><tbody>
-    ${h.members.map((m, i) => `<tr><td>${esc(m.name)}${m.age < 16 ? ' <span class="tag">barnbidrag</span>' : ''}${m.lunchOut ? ' <span class="tag">lunch ute</span>' : ''}</td><td class="num">${m.age}</td><td class="num">${m.gross ? kr(m.gross) : '–'}</td>${kvOn ? `<td class="num">${kr(kv.rows[i].total)}</td>` : ''}
+    ${h.members.map((m, i) => `<tr><td>${esc(m.name)}${m.age < 16 ? ' <span class="tag">barnbidrag</span>' : ''}${lunchDays(m) ? ` <span class="tag">${lunchDays(m)} luncher ute/v</span>` : ''}</td><td class="num">${m.age}</td><td class="num">${m.gross ? kr(m.gross) : '–'}</td>${kvOn ? `<td class="num">${kr(kv.rows[i].total)}</td>` : ''}
       <td class="nowrap right"><button class="btn icon" data-act="editMember" data-id="${m.id}" title="Ändra">✎</button><button class="btn icon" data-act="delMember" data-id="${m.id}" title="Ta bort">✕</button></td></tr>`).join('')}
     </tbody></table></div>` : '<p class="empty">Lägg till alla som bor i hushållet, även barn. Ålder styr levnadskostnader, barnbidrag och skatteregler för äldre.</p>'}
   </section>
@@ -421,15 +422,15 @@ async function hushall() {
   ${kv ? `<section class="card" data-mod="kv">
     <h2>Levnadskostnader enligt Konsumentverket ${KV.year}</h2>
     <div class="grid2">
-      <div><table class="tbl"><thead><tr><th>Person</th><th class="num">Mat</th><th class="num">Övrigt</th><th class="num">Summa</th></tr></thead><tbody>
-        ${h.members.map((m, i) => `<tr><td>${esc(m.name)} <span class="muted small">${kv.rows[i].label}</span></td><td class="num">${kr(kv.rows[i].food)}</td><td class="num">${kr(kv.rows[i].other)}</td><td class="num">${kr(kv.rows[i].total)}</td></tr>`).join('')}
-        </tbody><tfoot><tr><td>Individuella kostnader</td><td></td><td></td><td class="num"><b>${kr(kv.individual)}</b></td></tr></tfoot></table></div>
+      <div><table class="tbl"><thead><tr><th>Person</th><th class="num">Mat</th>${kv.rows.some(r => r.lunch) ? '<th class="num">Luncher ute</th>' : ''}<th class="num">Övrigt</th><th class="num">Summa</th></tr></thead><tbody>
+        ${h.members.map((m, i) => `<tr><td>${esc(m.name)} <span class="muted small">${kv.rows[i].label}</span></td><td class="num">${kr(kv.rows[i].food)}</td>${kv.rows.some(r => r.lunch) ? `<td class="num">${kr(kv.rows[i].lunch)}</td>` : ''}<td class="num">${kr(kv.rows[i].other)}</td><td class="num">${kr(kv.rows[i].total)}</td></tr>`).join('')}
+        </tbody><tfoot><tr><td>Individuella kostnader</td><td></td>${kv.rows.some(r => r.lunch) ? '<td></td>' : ''}<td></td><td class="num"><b>${kr(kv.individual)}</b></td></tr></tfoot></table></div>
       <div><table class="tbl"><thead><tr><th>Gemensamt (${Math.min(7, h.members.length)} pers.)</th><th class="num">kr/mån</th></tr></thead><tbody>
         ${kv.common.map(c => `<tr><td>${c.name}</td><td class="num">${kr(c.amount)}</td></tr>`).join('')}
         </tbody><tfoot><tr><td>Hushållsgemensamma kostnader</td><td class="num"><b>${kr(kv.commonTotal)}</b></td></tr></tfoot></table></div>
     </div>
     <div class="kv"><div class="total"><span>Totalt per månad</span><b>${kr(kv.total)}</b></div></div>
-    <p class="muted small">Övrigt individuellt omfattar kläder och skor, fritid och lek, mobiltelefon, personlig hygien, barn- och ungdomsförsäkring och barnutrustning. Beräkningen täcker ungefär 40 % av ett hushålls kostnader: boende, transport, tandvård och medicin ingår inte. Hushållsel och hemförsäkring är också borttagna, eftersom de varierar mycket med boende och elområde. Lägg in dem som driftskostnader under <a href="#/lan">Lån & drift</a>. ${kv.extraPersons ? 'Tabellen för gemensamma kostnader går bara upp till 7 personer. ' : ''}Källa: <a href="${KV.source}" target="_blank" rel="noopener">Konsumentverket</a>, publicerad 17 november 2026.</p>
+    <p class="muted small">Maten räknas efter antal luncher ute per vecka, mellan Konsumentverkets nivåer för allt hemma och lunch ute alla vardagar. Vad luncherna ute kostar ingår inte hos Konsumentverket och visas som egen kolumn om du har angett ett pris (${(52 / 12).toFixed(2).replace('.', ',')} veckor per månad). Övrigt individuellt omfattar kläder och skor, fritid och lek, mobiltelefon, personlig hygien, barn- och ungdomsförsäkring och barnutrustning. Beräkningen täcker ungefär 40 % av ett hushålls kostnader: boende, transport, tandvård och medicin ingår inte. Hushållsel och hemförsäkring är också borttagna, eftersom de varierar mycket med boende och elområde. Lägg in dem som driftskostnader under <a href="#/lan">Lån & drift</a>. ${kv.extraPersons ? 'Tabellen för gemensamma kostnader går bara upp till 7 personer. ' : ''}Källa: <a href="${KV.source}" target="_blank" rel="noopener">Konsumentverket</a>, publicerad 17 november 2026.</p>
     <div class="actions"><button class="btn ghost" data-act="kvBudget" title="Sätter budget för Mat & hushåll till Konsumentverkets mat och förbrukningsvaror">Använd Konsumentverkets matkostnad som budget för Mat & hushåll</button></div>
   </section>` : ''}`;
 
@@ -437,7 +438,7 @@ async function hushall() {
   handlers = {
     saveMember: async f => {
       const d = formData(f);
-      const m = { id: em?.id ?? Date.now().toString(36), name: d.name.trim(), age: Math.max(0, Math.round(n(d.age))), gross: n(d.gross), lunchOut: !!d.lunchOut };
+      const m = { id: em?.id ?? Date.now().toString(36), name: d.name.trim(), age: Math.max(0, Math.round(n(d.age))), gross: n(d.gross), lunchDays: Math.round(n(d.lunchDays)), lunchPrice: n(d.lunchPrice) };
       if (em) h.members = h.members.map(x => x.id === em.id ? m : x); else h.members.push(m);
       editingMember = null; toast('Sparat'); save();
     },
@@ -856,8 +857,8 @@ async function seedDemo() {
   const h = await household();
   if (!h.members.length) {
     h.members = [
-      { id: 'm1', name: 'Vuxen 1', age: 38, gross: 46000, lunchOut: true },
-      { id: 'm2', name: 'Vuxen 2', age: 36, gross: 39000, lunchOut: false },
+      { id: 'm1', name: 'Vuxen 1', age: 38, gross: 46000, lunchDays: 3, lunchPrice: 125 },
+      { id: 'm2', name: 'Vuxen 2', age: 36, gross: 39000, lunchDays: 0 },
       { id: 'm3', name: 'Barn 1', age: 8, gross: 0 },
       { id: 'm4', name: 'Barn 2', age: 4, gross: 0 },
     ];

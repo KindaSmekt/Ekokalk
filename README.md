@@ -8,7 +8,7 @@ En enkel app för privatekonomi som fungerar offline. All data sparas lokalt i w
 - **Privat** – transaktioner (in/ut), budget per kategori mot utfall, fasta poster som kan kopieras till nästa månad.
 - **Lån & drift** – lån med rak amortering, annuitet eller bara ränta; ränteavdrag; räntekänslighet; amorteringsplan; bolånetak och amorteringskrav enligt lag (2026:226); KALP med valfri kalkylränta; skatt och uppskov vid bostadsförsäljning; driftskostnader per månad/kvartal/år.
 - **Prognos** – placeringar med startkapital, månadssparande, avkastning, avgift och skatt (ISK/KF-schablon med skattefritt belopp, ingen skatt eller egen sats). Tre scenarier (± valfritt antal procentenheter), ISK-skatt per kalenderår och dagens penningvärde.
-- **Inställningar** – beräkningsår, tabell med regelvärden per år, egna värden, kategorier, säkerhetskopia (JSON), CSV-export.
+- **Inställningar** – moduler (vilka kort som visas; dolda kort med beräkningar räknas inte med), beräkningsår, tabell med regelvärden per år, egna värden, kategorier, säkerhetskopia (JSON), CSV-export.
 
 ## Köra lokalt
 En PWA måste serveras över http(s), inte öppnas som fil:

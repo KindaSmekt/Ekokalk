@@ -24,6 +24,51 @@ const DEFAULT_CATEGORIES = [
   ['Nöje & restaurang', 'ut'], ['Kläder', 'ut'], ['Hälsa', 'ut'], ['Sparande', 'ut'], ['Övrigt', 'ut'],
 ];
 
+// ---------- Moduler ----------
+// Kort som kan döljas. calc = påverkar beräkningarna: en dold modul räknas inte med.
+const MODULES = [
+  { id: 'o-hist', page: 'Översikt', name: 'Senaste sex månaderna', on: true },
+  { id: 'o-top', page: 'Översikt', name: 'Största utgifterna i månaden', on: true },
+  { id: 'o-boende', page: 'Översikt', name: 'Boende och lån', on: true },
+  { id: 'o-hushall', page: 'Översikt', name: 'Hushållets månad', on: true },
+  { id: 'o-prognos', page: 'Översikt', name: 'Kapitalprognos', on: true },
+  { id: 'o-tx', page: 'Översikt', name: 'Senaste transaktionerna', on: true },
+  { id: 'h-skatt', page: 'Hushåll', name: 'Lön efter skatt (detaljer)', on: true },
+  { id: 'bidrag', page: 'Hushåll', name: 'Bidrag och andra inkomster', on: false, calc: true },
+  { id: 'csn', page: 'Hushåll', name: 'CSN-lån', on: false, calc: true },
+  { id: 'kv', page: 'Hushåll', name: 'Levnadskostnader (Konsumentverket)', on: true, calc: true },
+  { id: 'l-kansl', page: 'Lån & drift', name: 'Räntekänslighet', on: true },
+  { id: 'l-plan', page: 'Lån & drift', name: 'Amorteringsplan', on: true },
+  { id: 'l-kalp', page: 'Lån & drift', name: 'Bolåneregler och KALP', on: true },
+  { id: 'l-sale', page: 'Lån & drift', name: 'Försäljning av bostad', on: false },
+  { id: 'p-ar', page: 'Prognos', name: 'År för år', on: true },
+];
+let modState = {};
+const loadModules = async () => { modState = await getSetting('modules', {}); };
+const modOn = id => modState[id] ?? MODULES.find(m => m.id === id)?.on ?? true;
+async function setModule(id, on) {
+  modState = { ...modState, [id]: on }; await setSetting('modules', modState);
+  const m = MODULES.find(x => x.id === id);
+  toast(on ? `${m.name} visas${m.calc ? ' och räknas med' : ''}` : `${m.name} dold${m.calc ? ' och räknas inte med' : ''}`);
+  const key = location.hash.replace(/^#\/?/, '').split('?')[0];
+  (routes[key] || dashboard)();
+}
+// Körs varje gång en sida ritas: tar bort dolda kort, lägger Dölj-knappar och en rad med dolda kort.
+function applyModules() {
+  const hidden = [];
+  view.querySelectorAll('section[data-mod]').forEach(sec => {
+    const id = sec.dataset.mod, m = MODULES.find(x => x.id === id);
+    if (!modOn(id)) { hidden.push(m); sec.remove(); return; }
+    const h2 = sec.querySelector(':scope > h2, :scope > .head-row > h2');
+    if (h2 && !h2.querySelector('.mod-hide')) h2.insertAdjacentHTML('beforeend', `<button class="mod-hide" data-modact="hide" data-id="${id}" title="Dölj kortet${m.calc ? ' (räknas då inte med)' : ''}">Dölj</button>`);
+  });
+  view.querySelectorAll('.grid2').forEach(g => { if (!g.children.length) g.remove(); });
+  if (hidden.length) view.insertAdjacentHTML('beforeend', `<div class="mod-bar">Dolda kort: ${hidden.map(m => `<button class="mod-show" data-modact="show" data-id="${m.id}">${esc(m.name)}</button>`).join('')} <a href="#/installningar">Hantera</a></div>`);
+}
+const modObserver = new MutationObserver(() => { modObserver.disconnect(); applyModules(); modObserver.observe(view, { childList: true }); });
+modObserver.observe(view, { childList: true });
+view.addEventListener('click', e => { const b = e.target.closest('[data-modact]'); if (b) setModule(b.dataset.id, b.dataset.modact === 'show'); });
+
 async function settings() {
   const out = {};
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) out[k] = await getSetting(k, v);
@@ -54,11 +99,13 @@ function householdSummary(h, s, loans = []) {
   const interestCredit = net - netNoInterest;
   const unused = taxes.reduce((a, t) => a + (t ? t.interestUnused : 0), 0);
   const kids = h.childrenOverride ?? h.members.filter(m => (m.age ?? 30) < 16).length;
-  const cb = childBenefit(kids, P.childBenefit);
-  const csn = h.csn.reduce((a, c) => a + (c.annual > 0 ? c.annual : csnEstimate(c.debt, P.csnRate, c.years, P.pbb, P.csnMinShare)) / 12, 0);
-  const kv = h.members.length ? kvCosts(h.members) : null;
-  const income = netNoInterest + cb + (h.housingBenefit || 0) + (h.otherIncome || 0);
-  return { opt, taxes, net, netNoInterest, interestCredit, interestUnused: unused, kids, childBenefit: cb, csn, kv, adults, earners, income,
+  const cb = modOn('bidrag') ? childBenefit(kids, P.childBenefit) : 0;
+  const extra = modOn('bidrag') ? (h.housingBenefit || 0) + (h.otherIncome || 0) : 0;
+  const csn = !modOn('csn') ? 0 : h.csn.reduce((a, c) => a + (c.annual > 0 ? c.annual : csnEstimate(c.debt, P.csnRate, c.years, P.pbb, P.csnMinShare)) / 12, 0);
+  const kvAll = h.members.length ? kvCosts(h.members) : null;
+  const kv = modOn('kv') ? kvAll : null;
+  const income = netNoInterest + cb + extra;
+  return { opt, taxes, net, netNoInterest, interestCredit, interestUnused: unused, kids, childBenefit: cb, bidrag: cb + extra, csn, kv, kvAll, adults, earners, income,
     afterLiving: income - (kv?.total || 0) - csn, borrowers: nb };
 }
 
@@ -75,6 +122,7 @@ async function render() {
   const key = location.hash.replace(/^#\/?/, '').split('?')[0];
   const fn = routes[key] || dashboard;
   $$('nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/' + key));
+  await loadModules();
   try { await fn(); } catch (e) { console.error(e); view.innerHTML = `<div class="card error">Något gick fel: ${esc(e.message)}</div>`; }
   window.scrollTo(0, 0);
 }
@@ -132,15 +180,15 @@ async function dashboard() {
     ${stat('Budget kvar', budget ? kr(budget - exp) : '–', budget - exp < 0 ? 'neg' : '', budget ? `${Math.round(exp / budget * 100)} % av ${kr(budget)} använt` : 'Ingen budget satt')}
   </div>
   <div class="grid2">
-    <section class="card">
+    <section class="card" data-mod="o-hist">
       <h2>Senaste sex månaderna</h2>
       ${barChart({ labels: months.map(shortMonth), series: [{ name: 'Inkomster', values: months.map(m => sumBy(m, 'in')), cls: 's-in' }, { name: 'Utgifter', values: months.map(m => sumBy(m, 'ut')), cls: 's-out' }] })}
     </section>
-    <section class="card">
+    <section class="card" data-mod="o-top">
       <h2>Största utgifterna i månaden</h2>
       ${topCats.length ? topCats.map(([id, v]) => { const c = cats.find(x => x.id === id); return `<div class="row-bar"><div class="rb-head"><span>${esc(catName(id))}</span><span>${kr(v)}${c?.budget ? ` <span class="muted">/ ${kr(c.budget)}</span>` : ''}</span></div>${progress(v, c?.budget || exp)}</div>`; }).join('') : '<p class="empty">Inga utgifter registrerade ännu. <a href="#/privat">Lägg till</a></p>'}
     </section>
-    <section class="card">
+    <section class="card" data-mod="o-boende">
       <h2>Boende och lån</h2>
       ${loans.length || costs.length ? `<div class="kv">
         <div><span>Ränta / mån (efter avdrag)</span><b>${kr(loanInt - ded)}</b></div>
@@ -149,18 +197,18 @@ async function dashboard() {
         <div class="total"><span>Totalt / mån</span><b>${kr(loanInt - ded + loanAm + drift)}</b></div>
         <div><span>Total skuld</span><b>${kr(debt)}</b></div></div>` : '<p class="empty">Inga lån eller driftskostnader. <a href="#/lan">Lägg till</a></p>'}
     </section>
-    <section class="card">
+    <section class="card" data-mod="o-hushall">
       <h2>Hushållets månad (${s.year})</h2>
       ${hs ? `<div class="kv">
         <div><span>Lön efter skatt</span><b>${kr(hs.netNoInterest)}</b></div>
-        <div><span>Barnbidrag och andra bidrag</span><b>${kr(hs.childBenefit + (h.housingBenefit || 0) + (h.otherIncome || 0))}</b></div>
-        <div><span>Levnadskostnader (Konsumentverket ${KV.year})</span><b>−${kr(hs.kv.total)}</b></div>
+        ${modOn('bidrag') ? `<div><span>Barnbidrag och andra bidrag</span><b>${kr(hs.bidrag)}</b></div>` : ''}
+        ${hs.kv ? `<div><span>Levnadskostnader (Konsumentverket ${KV.year})</span><b>−${kr(hs.kv.total)}</b></div>` : ''}
         ${hs.csn ? `<div><span>CSN</span><b>−${kr(hs.csn)}</b></div>` : ''}
         <div><span>Boende och lån (efter avdrag)</span><b>−${kr(loanInt - ded + loanAm + drift)}</b></div>
         <div class="total"><span>Kvar varje månad</span><b class="${hs.afterLiving - (loanInt - ded + loanAm + drift) < 0 ? 'neg' : 'pos'}">${kr(hs.afterLiving - (loanInt - ded + loanAm + drift))}</b></div></div>`
         : '<p class="empty">Lägg in hushållets personer och löner för att se lön efter skatt och vad som blir kvar. <a href="#/hushall">Hushåll</a></p>'}
     </section>
-    <section class="card">
+    <section class="card" data-mod="o-prognos">
       <h2>Kapitalprognos</h2>
       ${sim ? `<div class="kv">
         <div><span>Värde idag</span><b>${kr(sim[0].value)}</b></div>
@@ -171,7 +219,7 @@ async function dashboard() {
         : '<p class="empty">Inga placeringar. <a href="#/prognos">Lägg till</a></p>'}
     </section>
   </div>
-  <section class="card">
+  <section class="card" data-mod="o-tx">
     <h2>Senaste transaktionerna</h2>
     ${recent.length ? `<table class="tbl"><tbody>${recent.map(t => `<tr><td class="muted nowrap">${t.date}</td><td>${esc(t.note || catName(t.categoryId))}<div class="muted small">${esc(catName(t.categoryId))}</div></td><td class="num ${t.type === 'in' ? 'pos' : 'neg'}">${t.type === 'in' ? '+' : '−'}${kr(t.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Inga transaktioner ännu.</p>'}
   </section>`;
@@ -284,16 +332,16 @@ async function hushall() {
   const earners = h.members.map((m, i) => ({ m, t: hs.taxes[i] })).filter(x => x.t);
   const row = (label, fn, cls = '') => `<tr class="${cls}"><td>${label}</td>${earners.map(x => `<td class="num">${fn(x.t, x.m)}</td>`).join('')}</tr>`;
   const minus = v => v ? '−' + kr(v) : kr(0);
-  const kv = hs.kv;
+  const kv = hs.kvAll, kvOn = !!hs.kv; // kvAll ritar kortet även när modulen är avslagen, så att den syns bland dolda kort
 
   view.innerHTML = `
   <h1>Hushåll</h1>
   <p class="muted">Lön efter skatt, bidrag och levnadskostnader för ${s.year}${P.extrapolated ? ` (regelvärden för ${P.sourceYear})` : ''}. Byt år under <a href="#/installningar">Inställningar</a>.</p>
   <div class="stats">
     ${stat('Lön efter skatt / mån', kr(hs.netNoInterest), 'pos', hs.interestCredit ? `+ ränteavdrag ${kr(hs.interestCredit)}/mån` : '')}
-    ${stat('Bidrag / mån', kr(hs.childBenefit + (h.housingBenefit || 0) + (h.otherIncome || 0)), '', hs.kids ? `${hs.kids} barn med barnbidrag` : '')}
-    ${stat('Levnadskostnader / mån', kv ? kr(kv.total) : '–', 'neg', `Konsumentverket ${KV.year}${hs.csn ? ` + CSN ${kr(hs.csn)}` : ''}`)}
-    ${stat('Kvar före boende', h.members.length ? kr(hs.afterLiving) : '–', hs.afterLiving < 0 ? 'neg' : 'pos', 'Boende och lån finns under Lån & drift')}
+    ${modOn('bidrag') ? stat('Bidrag / mån', kr(hs.bidrag), '', hs.kids ? `${hs.kids} barn med barnbidrag` : '') : ''}
+    ${kvOn ? stat('Levnadskostnader / mån', kr(kv.total), 'neg', `Konsumentverket ${KV.year}${hs.csn ? ` + CSN ${kr(hs.csn)}` : ''}`) : hs.csn ? stat('CSN / mån', kr(hs.csn), 'neg') : ''}
+    ${stat(kvOn ? 'Kvar före boende' : hs.csn ? 'Kvar efter CSN' : 'Inkomster efter skatt', h.members.length ? kr(hs.afterLiving) : '–', hs.afterLiving < 0 ? 'neg' : 'pos', 'Boende och lån finns under Lån & drift')}
   </div>
 
   <section class="card">
@@ -305,13 +353,13 @@ async function hushall() {
       <label class="check span-all"><input type="checkbox" name="lunchOut" ${em?.lunchOut ? 'checked' : ''}> Äter lunch utanför hemmet på vardagar (lägre matkostnad hos Konsumentverket)</label>
       <div class="actions span-all"><button class="btn primary">${em ? 'Spara' : 'Lägg till'}</button>${em ? '<button type="button" class="btn ghost" data-act="cancelMember">Avbryt</button>' : ''}</div>
     </form>
-    ${h.members.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Namn</th><th class="num">Ålder</th><th class="num">Bruttolön/mån</th><th class="num">Levnadskostnad/mån</th><th></th></tr></thead><tbody>
-    ${h.members.map((m, i) => `<tr><td>${esc(m.name)}${m.age < 16 ? ' <span class="tag">barnbidrag</span>' : ''}${m.lunchOut ? ' <span class="tag">lunch ute</span>' : ''}</td><td class="num">${m.age}</td><td class="num">${m.gross ? kr(m.gross) : '–'}</td><td class="num">${kr(kv.rows[i].total)}</td>
+    ${h.members.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Namn</th><th class="num">Ålder</th><th class="num">Bruttolön/mån</th>${kvOn ? '<th class="num">Levnadskostnad/mån</th>' : ''}<th></th></tr></thead><tbody>
+    ${h.members.map((m, i) => `<tr><td>${esc(m.name)}${m.age < 16 ? ' <span class="tag">barnbidrag</span>' : ''}${m.lunchOut ? ' <span class="tag">lunch ute</span>' : ''}</td><td class="num">${m.age}</td><td class="num">${m.gross ? kr(m.gross) : '–'}</td>${kvOn ? `<td class="num">${kr(kv.rows[i].total)}</td>` : ''}
       <td class="nowrap right"><button class="btn icon" data-act="editMember" data-id="${m.id}" title="Ändra">✎</button><button class="btn icon" data-act="delMember" data-id="${m.id}" title="Ta bort">✕</button></td></tr>`).join('')}
     </tbody></table></div>` : '<p class="empty">Lägg till alla som bor i hushållet, även barn. Ålder styr levnadskostnader, barnbidrag och skatteregler för äldre.</p>'}
   </section>
 
-  ${earners.length ? `<section class="card">
+  ${earners.length ? `<section class="card" data-mod="h-skatt">
     <h2>Lön efter skatt ${s.year}</h2>
     <div class="form-grid">
       <label>Kommunalskatt, kommun + region (%)<input inputmode="decimal" value="${h.kommunal ?? ''}" placeholder="${P.kommunalskatt}" data-change="hset" data-key="kommunal" data-auto="1"><span class="hint">Tomt = rikssnittet ${pct(P.kommunalskatt)}</span></label>
@@ -341,7 +389,7 @@ async function hushall() {
   </section>` : ''}
 
   <div class="grid2">
-  <section class="card">
+  <section class="card" data-mod="bidrag">
     <h2>Bidrag och andra inkomster</h2>
     <div class="kv">
       <div><span>Barnbidrag (${hs.kids} barn × ${kr(P.childBenefit)})</span><b>${kr(hs.kids * P.childBenefit)}</b></div>
@@ -355,7 +403,7 @@ async function hushall() {
     <p class="muted small">Barnbidrag ${kr(P.childBenefit)} per barn och månad. Flerbarnstillägg: 2 barn 150 kr, 3 barn 730 kr, 4 barn 1 740 kr, 5 barn 2 990 kr och därefter 1 250 kr till per barn. Källa: <a href="https://www.forsakringskassan.se/privatperson/familj-och-barn/barnbidrag-och-flerbarnstillagg/barnbidrag-och-flerbarnstillagg-sa-funkar-det" target="_blank" rel="noopener">Försäkringskassan</a>.</p>
   </section>
 
-  <section class="card">
+  <section class="card" data-mod="csn">
     <h2>CSN-lån</h2>
     <form class="form-grid" data-submit="saveCsn">
       <label class="span2">Namn<input name="name" required placeholder="t.ex. Studielån Alex" value="${esc(ec?.name || '')}"></label>
@@ -370,7 +418,7 @@ async function hushall() {
   </section>
   </div>
 
-  ${kv ? `<section class="card">
+  ${kv ? `<section class="card" data-mod="kv">
     <h2>Levnadskostnader enligt Konsumentverket ${KV.year}</h2>
     <div class="grid2">
       <div><table class="tbl"><thead><tr><th>Person</th><th class="num">Mat</th><th class="num">Övrigt</th><th class="num">Summa</th></tr></thead><tbody>
@@ -462,7 +510,7 @@ async function lan() {
       <div class="actions span-all"><button class="btn primary">${el ? 'Spara' : 'Lägg till'}</button>${el ? '<button type="button" class="btn ghost" data-act="cancelLoan">Avbryt</button>' : ''}</div>
     </form>
   </section>
-  <section class="card">
+  <section class="card" data-mod="l-kansl">
     <h2>Räntekänslighet</h2>
     <p class="muted small">Total månadskostnad (lån efter avdrag + drift) om alla räntor stiger.</p>
     ${loans.length ? `<table class="tbl"><tbody>${sens.map(x => `<tr><td>${x.d === 0 ? 'Dagens räntor' : `+${x.d} procentenhet${x.d > 1 ? 'er' : ''}`}</td><td class="num"><b>${kr(x.net)}</b></td><td class="num muted">${x.d ? '+' + kr(x.net - sens[0].net) : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Lägg till ett lån först.</p>'}
@@ -478,7 +526,7 @@ async function lan() {
     <tr><td colspan="4">Ränteavdrag (${s.deductionLow} % upp till ${kr(s.deductionLimit)}/år, ${s.deductionHigh} % därutöver)</td><td class="num pos">−${kr(ded)}</td><td></td><td class="num"><b>${kr(sumInt + sumAm - ded)}</b></td><td></td></tr></tfoot></table></div>
     <p class="muted small">Avdraget räknas med räntorna delade lika på ${nb} ${nb > 1 ? 'personer' : 'person'} med inkomst (från <a href="#/hushall">Hushåll</a>), med ${kr(s.deductionLimit)} per person till ${s.deductionLow} %. Bara lån med säkerhet ger avdrag från 2026, och avdraget kan inte bli större än skatten.${hs.interestUnused > 0 ? ` <b class="neg">${kr(hs.interestUnused)} per år av avdraget ryms inte i skatten.</b>` : ''}</p>
   </section>
-  <section class="card">
+  <section class="card" data-mod="l-plan">
     <h2>Amorteringsplan: ${esc(sel.name)}</h2>
     ${lineChart({ labels: ['start', ...sched.map(r => 'år ' + r.year)], series: [{ name: 'Kvarvarande skuld', values: [sel.amount, ...sched.map(r => r.close)], cls: 's-base' }], height: 200 })}
     <details><summary>Visa tabell år för år (${sched.length} år)</summary>
@@ -539,7 +587,7 @@ function mortgageCard(s, loans, costs, hs) {
   const k = kalp({ netIncome: hs.income, living: hs.kv?.total || 0, housing: drift, otherFixed: hs.csn,
     loans: loans.map(l => ({ amount: l.amount, deductible: l.deductible, amortMonth: loanMonth(l).amort })), rate: s.kalkylranta, deductionFn: dedFn, withDeduction: !!s.kalpDeduction });
   const r = req.rules;
-  return `<section class="card">
+  return `<section class="card" data-mod="l-kalp">
     <h2>Bolåneregler och kvar att leva på (KALP)</h2>
     <div class="form-grid">
       <label>Bostadens marknadsvärde (kr)<input inputmode="decimal" value="${s.propertyValue || ''}" placeholder="vid köp eller senaste värdering" data-change="setNum" data-key="propertyValue"></label>
@@ -556,14 +604,15 @@ function mortgageCard(s, loans, costs, hs) {
     : '<p class="empty">Ange bostadens värde och lägg till lån för att se belåningsgrad och amorteringskrav.</p>'}
     ${hs.earners.length && loans.length ? `<h2 style="margin-top:1rem">KALP med ${pct(s.kalkylranta)} kalkylränta</h2>
     <div class="kv">
-      <div><span>Inkomster efter skatt + bidrag</span><b>${kr(hs.income)}</b></div>
-      <div><span>Levnadskostnader (Konsumentverket ${KV.year})</span><b>−${kr(hs.kv?.total || 0)}</b></div>
+      <div><span>Inkomster efter skatt${modOn('bidrag') ? ' + bidrag' : ''}</span><b>${kr(hs.income)}</b></div>
+      ${hs.kv ? `<div><span>Levnadskostnader (Konsumentverket ${KV.year})</span><b>−${kr(hs.kv.total)}</b></div>` : ''}
       <div><span>Drift och avgift</span><b>−${kr(drift)}</b></div>
       ${hs.csn ? `<div><span>CSN</span><b>−${kr(hs.csn)}</b></div>` : ''}
       <div><span>Ränta till kalkylräntan${s.kalpDeduction ? ' efter avdrag' : ''}</span><b>−${kr(k.interest - k.deduction)}</b></div>
       <div><span>Amortering</span><b>−${kr(k.amort)}</b></div>
       <div class="total"><span>Kvar att leva på</span><b class="${k.left < 0 ? 'neg' : 'pos'}">${kr(k.left)}</b></div>
     </div>
+    ${hs.kv ? '' : '<p class="small neg">Levnadskostnaderna (Konsumentverket) är avslagna, så KALP drar inte av några levnadskostnader. Slå på dem under Inställningar → Moduler för en rättvisande KALP.</p>'}
     <p class="muted small">Konsumentverkets kostnader täcker ungefär 40 % av ett hushålls kostnader och tar inte med boende, transport, tandvård eller medicin. Hushållsel och hemförsäkring är borttagna ur Konsumentverkets schablon och räknas i stället med bland driftskostnaderna. Bankerna använder egna schabloner, så deras KALP kan bli en annan.</p>`
     : '<p class="muted small">KALP visas när det finns minst ett lån och personer med lön under <a href="#/hushall">Hushåll</a>.</p>'}
   </section>`;
@@ -573,7 +622,7 @@ function saleCard() {
   const v = saleInput || {};
   const f = (key, label, ph = '') => `<label>${label}<input name="${key}" inputmode="decimal" value="${v[key] ?? ''}" placeholder="${ph}"></label>`;
   const r = saleInput ? homeSale({ price: v.price, salesCost: v.salesCost, purchase: v.purchase, purchaseCost: v.purchaseCost, improvements: v.improvements, share: v.share || 100, deferral: v.deferral }) : null;
-  return `<section class="card">
+  return `<section class="card" data-mod="l-sale">
     <h2>Försäljning av bostad: vinst och skatt</h2>
     <form class="form-grid" data-submit="sale">
       ${f('price', 'Försäljningspris (kr)')}${f('salesCost', 'Försäljningskostnader (kr)', 'mäklare, styling')}
@@ -649,7 +698,7 @@ async function prognos() {
       <td class="nowrap right"><button class="btn icon" data-act="editInv" data-id="${p.id}" title="Ändra">✎</button><button class="btn icon" data-act="delInv" data-id="${p.id}" title="Ta bort">✕</button></td></tr>`).join('')}
     </tbody></table></div>
   </section>
-  <section class="card">
+  <section class="card" data-mod="p-ar">
     <h2>År för år</h2>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>År</th><th class="num">Insatt</th><th class="num">Värde</th><th class="num">Dagens penningvärde</th><th class="num">Avkastning hittills</th><th class="num">Skatt hittills</th></tr></thead><tbody>
     ${base.map(r => `<tr><td>${r.year === 0 ? 'Idag' : r.year}</td><td class="num">${kr(r.deposited)}</td><td class="num"><b>${kr(r.value)}</b></td><td class="num">${kr(r.real)}</td><td class="num">${kr(r.value - r.deposited)}</td><td class="num">${kr(r.tax)}</td></tr>`).join('')}
@@ -724,6 +773,11 @@ async function installningar() {
     <p class="muted small">Skattereglerna ändras. Kontrollera mot Skatteverket innan du fattar beslut.</p>
   </section>
   <section class="card">
+    <h2>Moduler</h2>
+    <p class="muted small">Välj vilka kort som visas. Du kan också dölja ett kort med knappen Dölj på kortet. Moduler märkta <span class="tag">räknas</span> påverkar beräkningarna: när de är avslagna räknas de inte med, så att inget dolt belopp påverkar resultatet.</p>
+    <div class="mod-list">${[...new Set(MODULES.map(m => m.page))].map(pg => `<div><h3>${pg}</h3>${MODULES.filter(m => m.page === pg).map(m => `<label class="check"><input type="checkbox" data-change="mod" data-id="${m.id}" ${modOn(m.id) ? 'checked' : ''}> ${esc(m.name)}${m.calc ? ' <span class="tag">räknas</span>' : ''}</label>`).join('')}</div>`).join('')}</div>
+  </section>
+  <section class="card">
     <h2>Kategorier</h2>
     <form class="form-grid" data-submit="addCat">
       <label class="span2">Ny kategori<input name="name" required></label>
@@ -752,6 +806,7 @@ async function installningar() {
   handlers = {
     setting: async e => { await setSetting(e.dataset.key, e.dataset.auto && e.value.trim() === '' ? null : n(e.value)); toast('Sparat'); },
     taxYear: async e => { await setSetting('taxYear', +e.value); installningar(); },
+    mod: e => setModule(e.dataset.id, e.checked),
     addCat: async f => { const d = formData(f); await db.put('categories', { name: d.name.trim(), type: d.type, budget: 0, order: cats.length }); installningar(); },
     renameCat: async e => { const c = cats.find(x => x.id === e.dataset.id); c.name = e.value.trim() || c.name; await db.put('categories', c); toast('Sparat'); },
     delCat: async e => { await db.del('categories', e.dataset.id); installningar(); },

@@ -123,3 +123,14 @@ input.num { text-align: right; }
 @media (max-width: 600px) { .tbl .w-bar { display: none; } .stat .val { font-size: 1.15rem; } }
 details { margin: 10px 0; } summary { cursor: pointer; color: var(--brand); font-size: .9rem; padding: 4px 0; }
 .chart .ax { font-size: 12px; }
+
+/* Moduler */
+.card[data-mod] > h2, .card[data-mod] > .head-row > h2 { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.mod-hide { font: inherit; font-size: .72rem; font-weight: 400; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 1px 6px; cursor: pointer; }
+.mod-hide:hover { border-color: var(--line); color: var(--ink); }
+.mod-bar { margin: 14px 0; font-size: .85rem; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mod-show { font: inherit; font-size: .8rem; border: 1px dashed var(--line); background: transparent; color: var(--ink); border-radius: 99px; padding: 2px 10px; cursor: pointer; }
+.mod-show:hover { border-color: var(--muted); }
+.mod-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.mod-list h3 { font-size: .9rem; margin: 0 0 .4rem; }
+.mod-list .check { display: flex; align-items: center; gap: 6px; margin: 4px 0; }

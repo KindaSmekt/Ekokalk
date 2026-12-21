@@ -5,27 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ekonomi</title>
 <meta name="description" content="Privatekonomi, lån och kapitalprognoser. All data sparas lokalt på din enhet.">
-<meta name="theme-color" content="#1f6f5c">
+<meta name="theme-color" content="#0f4a3c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<link rel="preload" href="fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<a class="skip" href="#view" onclick="event.preventDefault();document.querySelector('#view h1')?.focus()">Till innehållet</a>
 <header class="topbar">
   <a class="brand" href="#/"><img src="icons/icon.svg" alt="" width="28" height="28">Ekonomi</a>
 </header>
-<nav>
-  <a href="#/"><span class="ni"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></span><span>Översikt</span></a>
-  <a href="#/privat"><span class="ni"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg></span><span>Privat</span></a>
-  <a href="#/hushall"><span class="ni"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14.5 14.6c.8-.4 1.6-.6 2.5-.6 2.8 0 5 2.2 5 5"/></svg></span><span>Hushåll</span></a>
-  <a href="#/lan"><span class="ni"><svg viewBox="0 0 24 24"><path d="M4 21V10l8-6 8 6v11M9 21v-5h6v5M8 12h.01M16 12h.01"/></svg></span><span>Lån & drift</span></a>
-  <a href="#/prognos"><span class="ni"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 16l5-5 4 3 6-7M15 7h5v5"/></svg></span><span>Prognos</span></a>
-  <a href="#/installningar"><span class="ni"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></span><span>Inställningar</span></a>
+<nav aria-label="Sidor">
+  <a href="#/"><span class="ni"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></span><span>Översikt</span></a>
+  <a href="#/manad"><span class="ni"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg></span><span>Månad</span></a>
+  <a href="#/hushall"><span class="ni"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14.5 14.6c.8-.4 1.6-.6 2.5-.6 2.8 0 5 2.2 5 5"/></svg></span><span>Hushåll</span></a>
+  <a href="#/boende"><span class="ni"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 21V10l8-6 8 6v11M9 21v-5h6v5M8 12h.01M16 12h.01"/></svg></span><span>Boende</span></a>
+  <a href="#/prognos"><span class="ni"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20h18M5 16l5-5 4 3 6-7M15 7h5v5"/></svg></span><span>Prognos</span></a>
+  <a class="nav-set" href="#/installningar"><span class="ni"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></span><span>Inställningar</span></a>
 </nav>
 <main id="view"><p class="muted">Laddar…</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
 <noscript>Appen kräver JavaScript.</noscript>
 <script type="module" src="js/app.js"></script>
 </body>

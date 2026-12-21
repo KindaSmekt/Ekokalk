@@ -19,6 +19,12 @@ De gamla adresserna `#/privat` och `#/lan` leder till Månad och Boende.
 - Rött används bara när något är fel eller över budget.
 - Borttagna poster går att ångra.
 
+## Spärr mot utgående trafik
+`index.html` har en Content Security Policy (CSP) som gör att webbläsaren bara tillåter skript, bilder, typsnitt och anrop från appens egen domän.
+- Inline-skript och `onclick="…"` i HTML blockeras. Använd `addEventListener`. Inline `style` är tillåtet, eftersom diagram och staplar behöver det.
+- CSP:n stoppar inte vanliga länkar eller sidbyten till andra webbplatser.
+- Service workern omfattas inte av taggen. `sw.js` ska därför bara hämta från den egna domänen.
+
 ## Köra lokalt
 En PWA måste serveras över http(s), inte öppnas som fil:
 

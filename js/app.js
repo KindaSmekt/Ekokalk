@@ -824,6 +824,7 @@ async function seedDemo() {
 }
 
 // ---------- Start ----------
+$('.skip').addEventListener('click', e => { e.preventDefault(); $('#view h1')?.focus(); });
 (async () => {
   await ensureSeed();
   render();
